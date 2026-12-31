@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    <meta charset="utf8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Home of the Crockeo</title>
+    <link rel="stylesheet" href="/base.css" />
+    
+<link rel="stylesheet" href="/writing_page.css" />
+
+  </head>
+
+  <body
+    class="
+    bg-lime-100
+    text-green-900
+    flex
+    flex-col
+    h-screen
+    m-0
+    select-none
+    "
+  >
+    <div
+      class="
+      flex
+      flex-none
+      flex-row
+      font-semibold
+      justify-center
+      p-4
+      space-x-8
+      text-xl
+      "
+    >
+      <a class="group" href="/"><span class="group-hover:underline">Home</span></a>
+      <span class="font-light">|</span>
+      <a class="group" href="/writing"><span class="group-hover:underline">Writing</span></a>
+      <span class="font-light">|</span>
+      <a class="group" href="/work"><span class="group-hover:underline">Work</span></a>
+    </div>
+
+    
+
+<div
+  class="
+  grow
+  mt-8
+  mx-auto
+  pb-16
+  "
+>
+  <div class="flex flex-row items-end justify-between space-x-2">
+    <div class="font-bold text-4xl">Home Webserver</div>
+    <div class="italic">2024-11-30</div>
+  </div>
+  <div class="italic">Buying a used Mac Mini, setting up a home server.</div>
+
+  <hr class="w-full my-2 border-green-900" />
+
+  <div class="content max-w-xl select-text">
+    
+    <h1>Table of Contents</h1>
+    <ul>
+      
+      <li>
+        <a href="https://crockeo.net/writing/home-web-server/#installation-networking">Installation &amp; Networking</a>
+        
+        <ul>
+          
+          <li>
+            <a href="https://crockeo.net/writing/home-web-server/#hibernate">Hibernate</a>
+          </li>
+          
+          <li>
+            <a href="https://crockeo.net/writing/home-web-server/#ipv6-issues">IPv6 Issues</a>
+          </li>
+          
+          <li>
+            <a href="https://crockeo.net/writing/home-web-server/#mystery-networking-issues">Mystery Networking Issues</a>
+          </li>
+          
+        </ul>
+        
+      </li>
+      
+      <li>
+        <a href="https://crockeo.net/writing/home-web-server/#systemd-services">systemd Services</a>
+        
+      </li>
+      
+      <li>
+        <a href="https://crockeo.net/writing/home-web-server/#monitoring">Monitoring</a>
+        
+      </li>
+      
+      <li>
+        <a href="https://crockeo.net/writing/home-web-server/#admonition">Admonition</a>
+        
+      </li>
+      
+    </ul>
+    
+
+    <p>I bought a used Mac Mini on Craigslist recently for about $200. I've been wanting to set up a home server for quite a while, and it seemed like a good entrypoint into the space! It has a couple of nice things for such a cheap price:</p>
+<ul>
+<li>A 3.00GHz Intel i7-4578U.</li>
+<li>A nice 16GB of RAM.</li>
+<li>About 100GB of HDD (yes, a real spinning disk!)</li>
+</ul>
+<p>It's not a powerhouse by any means, but it's been powerful enough to set up a couple of services, like:</p>
+<ul>
+<li>A <a rel="external" href="https://www.minecraft.net/en-us">Minecraft</a> server.</li>
+<li>A <a rel="external" href="https://www.factorio.com/">Factorio</a> server.</li>
+<li><a rel="external" href="https://github.com/prometheus/prometheus">Prometheus</a> and <a rel="external" href="https://github.com/grafana/grafana">Grafana</a>, along with a <a rel="external" href="https://github.com/crockeo/minecraft-healthcheck">healthchecker for Minecraft</a>, so I can be oncall for my hobby project (🙃).</li>
+</ul>
+<p>I'm planning on using it to host a couple of websites as well, at least while I don't care too much about uptime.</p>
+<h1 id="installation-networking">Installation &amp; Networking</h1>
+<p>I installed <a rel="external" href="https://ubuntu.com/download/server">Ubuntu Server</a>, which was surprisingly easy. Folks on the internet warned about the networking issues after install. The Broadcom chip that this Mac Mini uses doesn't have a networking driver installed by default. I just ran an Ethernet to the Mac when I set it up, installed the proprietary Broadcom driver, and then we were off to the races!</p>
+<h2 id="hibernate">Hibernate</h2>
+<p>By default Ubuntu Server was configured to sleep/hibernate when there wasn't much activity. That was surprising to me, because I meant to host the server 24/7! You can turn this off with:</p>
+<pre class="giallo" style="color: #D8DEE9; background-color: #2E3440;" ><code data-lang="plain"><span class="giallo-l"><span>sudo systemctl mask \</span></span>
+<span class="giallo-l"><span>	hibernate.target \</span></span>
+<span class="giallo-l"><span>	hybrid-sleep.target \</span></span>
+<span class="giallo-l"><span>	sleep.target \</span></span>
+<span class="giallo-l"><span>	suspend.target</span></span></code></pre>
+<p>And then the server will stay online 24/7!</p>
+<h2 id="ipv6-issues">IPv6 Issues</h2>
+<p>Except that the Broadcom driver would SIGSEGV sometimes when using IPv6!</p>
+<p>I ended up uninstalling the Broadcom driver, putting the server next to the router, and just running an Ethernet cable permanently. I wish I had a stack trace on hand, but it's long ago enough that it's not available in <code>/var/log/syslog</code> 😔.</p>
+<h2 id="mystery-networking-issues">Mystery Networking Issues</h2>
+<p>And even still, sometimes the networking stack crashes! I've noticed this happens while using the Minecraft Bedrock server, but I haven't debugged further than that. You can fix it by restarting <code>NetworkManager</code>... but I can't <code>ssh</code> in while this is happening.</p>
+<p>I've done a cursed thing by setting up a <code>systemd</code> service named <code>network-repair</code> which is just a cursed little script:</p>
+<pre class="giallo" style="color: #D8DEE9; background-color: #2E3440;" ><code data-lang="python"><span class="giallo-l"><span style="color: #616E88;">#!/usr/bin/env python3.12</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">import</span><span> logging</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">import</span><span> subprocess</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">import</span><span> time</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>logging</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">basicConfig</span><span style="color: #ECEFF4;">()</span></span>
+<span class="giallo-l"><span>logger</span><span style="color: #81A1C1;"> =</span><span> logging</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">getLogger</span><span style="color: #ECEFF4;">(</span><span>__name__</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"><span>logger</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">setLevel</span><span style="color: #ECEFF4;">(</span><span>logging</span><span style="color: #ECEFF4;">.</span><span>INFO</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #81A1C1;">def</span><span style="color: #88C0D0;"> main</span><span style="color: #ECEFF4;">() -&gt;</span><span style="color: #81A1C1;"> None</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>    addr</span><span style="color: #81A1C1;"> =</span><span style="color: #ECEFF4;"> &quot;</span><span style="color: #A3BE8C;">8.8.8.8</span><span style="color: #ECEFF4;">&quot;</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">    while True</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>        logger</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">info</span><span style="color: #ECEFF4;">(</span><span style="color: #81A1C1;">f</span><span style="color: #A3BE8C;">&quot;Polling </span><span style="color: #EBCB8B;">{</span><span>addr</span><span style="color: #EBCB8B;">}</span><span style="color: #A3BE8C;">...&quot;</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>        is_online</span><span style="color: #81A1C1;"> = False</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">        try</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>            subprocess</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">check_call</span><span style="color: #ECEFF4;">((&quot;</span><span style="color: #A3BE8C;">ping</span><span style="color: #ECEFF4;">&quot;, &quot;</span><span style="color: #A3BE8C;">-c</span><span style="color: #ECEFF4;">&quot;, &quot;</span><span style="color: #A3BE8C;">1</span><span style="color: #ECEFF4;">&quot;, &quot;</span><span style="color: #A3BE8C;">-w</span><span style="color: #ECEFF4;">&quot;, &quot;</span><span style="color: #A3BE8C;">5</span><span style="color: #ECEFF4;">&quot;,</span><span> addr</span><span style="color: #ECEFF4;">),</span><span> stdout</span><span style="color: #81A1C1;">=</span><span>subprocess</span><span style="color: #ECEFF4;">.</span><span>PIPE</span><span style="color: #ECEFF4;">,</span><span> stderr</span><span style="color: #81A1C1;">=</span><span>subprocess</span><span style="color: #ECEFF4;">.</span><span>PIPE</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"><span>            is_online</span><span style="color: #81A1C1;"> = True</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">        except</span><span style="color: #8FBCBB;"> Exception</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>            logger</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">error</span><span style="color: #ECEFF4;">(</span><span style="color: #81A1C1;">f</span><span style="color: #A3BE8C;">&quot;Failed to connect to </span><span style="color: #EBCB8B;">{</span><span>addr</span><span style="color: #EBCB8B;">}</span><span style="color: #A3BE8C;">&quot;</span><span style="color: #ECEFF4;">,</span><span> exc_info</span><span style="color: #81A1C1;">=True</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"><span>            is_online</span><span style="color: #81A1C1;"> = False</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #81A1C1;">        if not</span><span> is_online</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>            logger</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">warning</span><span style="color: #ECEFF4;">(&quot;</span><span style="color: #A3BE8C;">Lost connectivity. Attempting to restart NetworkManager.</span><span style="color: #ECEFF4;">&quot;)</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">            try</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>                subprocess</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">run</span><span style="color: #ECEFF4;">((&quot;</span><span style="color: #A3BE8C;">systemctl</span><span style="color: #ECEFF4;">&quot;, &quot;</span><span style="color: #A3BE8C;">restart</span><span style="color: #ECEFF4;">&quot;, &quot;</span><span style="color: #A3BE8C;">NetworkManager</span><span style="color: #ECEFF4;">&quot;))</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">            except</span><span style="color: #8FBCBB;"> Exception</span><span style="color: #ECEFF4;">:</span></span>
+<span class="giallo-l"><span>                logger</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">error</span><span style="color: #ECEFF4;">(&quot;</span><span style="color: #A3BE8C;">Unable to restart NetworkManager</span><span style="color: #ECEFF4;">&quot;,</span><span> exc_info</span><span style="color: #81A1C1;">=True</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>        time</span><span style="color: #ECEFF4;">.</span><span style="color: #88C0D0;">sleep</span><span style="color: #ECEFF4;">(</span><span style="color: #B48EAD;">30</span><span style="color: #ECEFF4;">)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #81A1C1;">if</span><span> __name__</span><span style="color: #81A1C1;"> ==</span><span style="color: #ECEFF4;"> &quot;</span><span style="color: #A3BE8C;">__main__</span><span style="color: #ECEFF4;">&quot;:</span></span>
+<span class="giallo-l"><span style="color: #88C0D0;">    main</span><span style="color: #ECEFF4;">()</span></span></code></pre>
+<p>TL;DR: check if we have internet and, if we don't, try restarting our <code>NetworkManager</code>.</p>
+<p>Eventually™ I'll figure out what's actually going wrong and fix it, but for now, this is working well enough! 30s of downtime every couple of days isn't so bad. That's still &gt;99% uptime!</p>
+<h1 id="systemd-services"><code>systemd</code> Services</h1>
+<p>I don't know how to write good <code>systemd</code> services, but I do know how to write <code>systemd</code> services. I've been using a basic template:</p>
+<ul>
+<li>Make a user with <code>sudo useradd --no-create-home --user-group &lt;username&gt;</code>.</li>
+<li>Make &gt;=1 directory under <code>/opt</code> which will contain the content for the service.
+<ul>
+<li>E.g. I've added <code>/opt/minecraft</code>, to contain the Minecraft Bedrock server.</li>
+<li>And then you have to <code>sudo chown -R &lt;username&gt;:&lt;username&gt; /opt/&lt;directory&gt;</code> to make the user own the directory.</li>
+</ul>
+</li>
+<li>Create a <code>systemd</code> service file, and put it under <code>/etc/systemd/system/</code>:</li>
+</ul>
+<pre class="giallo" style="color: #D8DEE9; background-color: #2E3440;" ><code data-lang="ini"><span class="giallo-l"><span style="color: #ECEFF4;">[</span><span>Unit</span><span style="color: #ECEFF4;">]</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">Description</span><span style="color: #ECEFF4;">=</span><span>&lt;name&gt;</span></span>
+<span class="giallo-l"><span style="color: #616E88;">; If this needs the network:</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">After</span><span style="color: #ECEFF4;">=</span><span>network-online.target</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #ECEFF4;">[</span><span>Service</span><span style="color: #ECEFF4;">]</span></span>
+<span class="giallo-l"><span style="color: #616E88;">; Give each service its own user + group,</span></span>
+<span class="giallo-l"><span style="color: #616E88;">; which only has access to its content:</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">User</span><span style="color: #ECEFF4;">=</span><span>&lt;username&gt;</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">Group</span><span style="color: #ECEFF4;">=</span><span>&lt;username&gt;</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">Restart</span><span style="color: #ECEFF4;">=</span><span>on-failure</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">ExecStart</span><span style="color: #ECEFF4;">=</span><span>&lt;executable + args&gt;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #616E88;">; Can set `WorkingDirectory` if you need it:</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">WorkingDirectory</span><span style="color: #ECEFF4;">=</span><span>&lt;path&gt;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #616E88;">; And then you can also set environment variables:</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">Environment</span><span style="color: #ECEFF4;">=&quot;</span><span style="color: #A3BE8C;">&lt;key&gt;=&lt;value&gt;</span><span style="color: #ECEFF4;">&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #ECEFF4;">[</span><span>Install</span><span style="color: #ECEFF4;">]</span></span>
+<span class="giallo-l"><span style="color: #81A1C1;">WantedBy</span><span style="color: #ECEFF4;">=</span><span>multi-user.target</span></span></code></pre>
+<ul>
+<li>Then turn it on:
+<ul>
+<li>To make it start on bootup: <code>systemctl enable &lt;name&gt;.service</code> (and its opposite: <code>systemctl disable</code>).</li>
+<li>To make it start immediately: <code>systemctl start &lt;name&gt;.service</code> (and again, its opposite: <code>systemctl stop</code>).</li>
+</ul>
+</li>
+<li>And you can monitor it with <code>sudo journalctl -u &lt;name&gt;.service</code>.</li>
+</ul>
+<h1 id="monitoring">Monitoring</h1>
+<p>Like I said, I configured Grafana and Prometheus to set up monitoring and alerting. With the rest of this blog post you should have the skills to set them up at this point:</p>
+<ul>
+<li><a rel="external" href="https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/">Grafana's install instructions</a> are pretty straightforward.</li>
+<li>Prometheus is a bit more complicated:
+<ul>
+<li><a rel="external" href="https://prometheus.io/download/">You have to download compiled binaries from their site</a>.</li>
+<li>And then write your own <code>prometheus.service</code> to run it. I used <a rel="external" href="https://janakiev.com/blog/prometheus-setup-systemd/">this blog post</a> when setting it up initially.</li>
+</ul>
+</li>
+<li>You can configure <a rel="external" href="https://grafana.com/docs/grafana/latest/datasources/prometheus/">Grafana to use Prometheus</a>.</li>
+<li>And then use Grafana to <a rel="external" href="https://grafana.com/docs/grafana/latest/dashboards/">make some dashboards</a>, and set up <a rel="external" href="https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/configure-email/">email notification</a>.</li>
+</ul>
+<p>And then BOOM! You can be oncall for your own hobby project. 🎉</p>
+<h1 id="admonition">Admonition</h1>
+<p>This was all thrown together haphazardly, mostly from memory. If something here isn't working for you feel free to complain to me at <a href="mailto:me@crockeo.net">me@crockeo.net</a>. I'm happy to dig into it and issue a correction.</p>
+
+  </div>
+</div>
+
+
+  </body>
+</html>
